@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"runtime"
@@ -21,6 +22,7 @@ import (
 	"github.com/plusclouds/ubuntu-agent/internal/modules/diskresize"
 	"github.com/plusclouds/ubuntu-agent/internal/modules/pfsense"
 	"github.com/plusclouds/ubuntu-agent/internal/modules/services"
+	"github.com/plusclouds/ubuntu-agent/internal/modules/stratum"
 	"github.com/plusclouds/ubuntu-agent/internal/modules/system"
 	"github.com/plusclouds/ubuntu-agent/internal/protocol"
 	"github.com/plusclouds/ubuntu-agent/internal/publisher"
@@ -38,6 +40,7 @@ type Dispatcher struct {
 	sys             *system.Module
 	svc             services.Manager
 	pfs             pfsense.Manager
+	stratum         *stratum.Module
 	exec            *executor.Executor
 	resize          diskresize.Resizer
 	pub             *publisher.Publisher
@@ -78,6 +81,10 @@ func New(
 	}
 }
 
+// SetStratum enables the stratum.* operations (Stratum FW Cloud Edition).
+// Without it every stratum.* operation fails with stratum.ErrNotStratum.
+func (d *Dispatcher) SetStratum(m *stratum.Module) { d.stratum = m }
+
 // params is the common command params shape. Fields are optional depending on operation.
 type params struct {
 	Name      string   `json:"name"`
@@ -114,7 +121,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env protocol.Envelope) protoc
 		zap.String("command_id", env.ID),
 		zap.String("operation", op),
 	)
-	if sensitiveOperations[op] {
+	if sensitiveOperations[op] || stratum.SensitiveParams[op] {
 		d.logger.Debug("→ command params",
 			zap.String("command_id", env.ID),
 			zap.String("operation", op),
@@ -128,10 +135,16 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env protocol.Envelope) protoc
 		)
 	}
 
-	if !d.allowedOps[op] {
+	if !d.allowedOps[op] && !(stratum.Handles(op) && d.allowedOps[stratum.Prefix+"*"]) {
 		result := d.reject(env, fmt.Sprintf("operation %q is not permitted on this agent", op))
 		d.logResult(env.ID, op, protocol.StatusRejected, "operation not in allowed_operations", time.Since(start))
 		return result
+	}
+
+	// stratum.* operations take their own parameter shapes, passed to the
+	// firewall unchanged; the firewall validates them.
+	if stratum.Handles(op) {
+		return d.dispatchStratum(ctx, env, op, cmd.Params, start)
 	}
 
 	var p params
@@ -155,6 +168,36 @@ func (d *Dispatcher) Dispatch(ctx context.Context, env protocol.Envelope) protoc
 		zap.String("operation", op),
 		zap.Any("output", output),
 	)
+	result := d.ok(env, output)
+	d.logResult(env.ID, op, protocol.StatusCompleted, "", time.Since(start))
+	return result
+}
+
+// dispatchStratum runs one stratum.* operation. A request the firewall refused
+// without changing anything (bad parameters, unknown id) is "rejected"; a
+// change that could not be made or applied is "failed".
+func (d *Dispatcher) dispatchStratum(ctx context.Context, env protocol.Envelope, op string, raw json.RawMessage, start time.Time) protocol.Envelope {
+	if d.stratum == nil {
+		d.logResult(env.ID, op, protocol.StatusFailed, stratum.ErrNotStratum.Error(), time.Since(start))
+		return d.fail(env, stratum.ErrNotStratum.Error())
+	}
+	output, err := d.stratum.Run(ctx, op, raw)
+	if err != nil {
+		var oe *stratum.OpError
+		if errors.As(err, &oe) && oe.Rejected() {
+			d.logResult(env.ID, op, protocol.StatusRejected, err.Error(), time.Since(start))
+			return d.reject(env, oe.Message)
+		}
+		d.logResult(env.ID, op, protocol.StatusFailed, err.Error(), time.Since(start))
+		return d.fail(env, err.Error())
+	}
+	if stratum.SensitiveResults[op] {
+		d.logger.Debug("← command output", zap.String("command_id", env.ID), zap.String("operation", op),
+			zap.String("output", "[REDACTED]"))
+	} else {
+		d.logger.Debug("← command output", zap.String("command_id", env.ID), zap.String("operation", op),
+			zap.ByteString("output", output))
+	}
 	result := d.ok(env, output)
 	d.logResult(env.ID, op, protocol.StatusCompleted, "", time.Since(start))
 	return result
@@ -237,6 +280,8 @@ func (d *Dispatcher) run(ctx context.Context, op string, p params, rawParams jso
 		var execErr error
 		if runtime.GOOS == "windows" {
 			stdout, stderr, execErr = d.exec.Execute(ctx, "shutdown", "/r", "/t", "0")
+		} else if runtime.GOOS == "freebsd" {
+			stdout, stderr, execErr = d.exec.Execute(ctx, "/sbin/shutdown", "-r", "now")
 		} else {
 			stdout, stderr, execErr = d.exec.Execute(ctx, "systemctl", "reboot")
 		}
@@ -246,6 +291,8 @@ func (d *Dispatcher) run(ctx context.Context, op string, p params, rawParams jso
 		var execErr error
 		if runtime.GOOS == "windows" {
 			stdout, stderr, execErr = d.exec.Execute(ctx, "shutdown", "/s", "/t", "0")
+		} else if runtime.GOOS == "freebsd" {
+			stdout, stderr, execErr = d.exec.Execute(ctx, "/sbin/shutdown", "-p", "now")
 		} else {
 			stdout, stderr, execErr = d.exec.Execute(ctx, "systemctl", "poweroff")
 		}

@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/plusclouds/ubuntu-agent/internal/config"
+	"github.com/plusclouds/ubuntu-agent/internal/modules/stratum"
 	"github.com/plusclouds/ubuntu-agent/internal/modules/system"
 	natsclient "github.com/plusclouds/ubuntu-agent/internal/nats"
 	"github.com/plusclouds/ubuntu-agent/internal/protocol"
@@ -273,6 +274,28 @@ var operationCatalog = map[string]protocol.OperationSchema{
 
 func intPtr(v int) *int { return &v }
 
+// The stratum.* operations (Stratum FW Cloud Edition) are described by their module.
+func init() {
+	for op, schema := range stratum.Catalog {
+		operationCatalog[op] = schema
+	}
+}
+
+// expandOps turns "stratum.*" in allowed_operations into every stratum operation.
+func expandOps(ops []string) []string {
+	out := make([]string, 0, len(ops))
+	for _, op := range ops {
+		if op == stratum.Prefix+"*" {
+			for name := range stratum.Catalog {
+				out = append(out, name)
+			}
+			continue
+		}
+		out = append(out, op)
+	}
+	return out
+}
+
 // SendCapabilities re-publishes the capabilities event and returns the payload.
 // Called on boot and whenever the platform sends an agent.allowed_operations command.
 func (p *Publisher) SendCapabilities(ctx context.Context) (*protocol.CapabilitiesPayload, error) {
@@ -289,10 +312,13 @@ func (p *Publisher) sendCapabilities(_ context.Context) *protocol.CapabilitiesPa
 	// If allowed_operations is empty (config not loaded or intentionally blank),
 	// fall back to publishing every operation in the catalog so the platform
 	// always receives a usable list.
-	source := p.cfg.AllowedOperations
+	source := expandOps(p.cfg.AllowedOperations)
 	if len(source) == 0 {
 		p.logger.Warn("capabilities: allowed_operations is empty — publishing full catalog as fallback")
 		for op := range operationCatalog {
+			if stratum.Handles(op) && !stratum.Present() {
+				continue
+			}
 			source = append(source, op)
 		}
 	}

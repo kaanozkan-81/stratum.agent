@@ -24,6 +24,7 @@ import (
 	"github.com/plusclouds/ubuntu-agent/internal/executor"
 	"github.com/plusclouds/ubuntu-agent/internal/modules/diskresize"
 	"github.com/plusclouds/ubuntu-agent/internal/modules/pfsense"
+	"github.com/plusclouds/ubuntu-agent/internal/modules/stratum"
 	"github.com/plusclouds/ubuntu-agent/internal/modules/system"
 	natsclient "github.com/plusclouds/ubuntu-agent/internal/nats"
 	"github.com/plusclouds/ubuntu-agent/internal/protocol"
@@ -151,7 +152,13 @@ func run(_ *cobra.Command, _ []string) error {
 	// Applies static network config and the provisioned password at most
 	// once; failures are logged and retried on the next boot, never fatal.
 	// ------------------------------------------------------------------ //
-	if runtime.GOOS == "freebsd" {
+	// On Stratum FW the firewall provisions itself from the same config drive
+	// at every start (rc.d/stratum_cloud: ports, host name, password) - the
+	// pfSense PHP scripts must not run there.
+	onStratum := runtime.GOOS == "freebsd" && stratum.Present()
+	if onStratum {
+		logger.Info("Stratum FW detected: boot provisioning is done by the firewall; stratum.* operations enabled")
+	} else if runtime.GOOS == "freebsd" {
 		runBootProvisioning(ctx, cfg, iso, agentUUID, agentAPIKey, pfsMod, logger)
 	}
 
@@ -176,6 +183,9 @@ func run(_ *cobra.Command, _ []string) error {
 		cfg.Agent.AllowedCommands,
 		logger,
 	)
+	if onStratum {
+		disp.SetStratum(stratum.New(logger))
+	}
 
 	// ------------------------------------------------------------------ //
 	// 9. Subscribe to cmd subject
