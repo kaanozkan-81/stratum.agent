@@ -1,0 +1,45 @@
+#!/bin/sh
+#
+# Stratum FW Cloud Edition - the PlusClouds agent (stratum.agent build).
+#
+# PROVIDE: plusclouds_agent
+# REQUIRE: NETWORKING stratum_cloud
+# KEYWORD: shutdown
+#
+# Enabled by the Cloud Edition installer: plusclouds_agent_enable="YES" in /etc/rc.conf.
+# The agent reads its identity (virtual machine id, API key, NATS, allowed operations) from the platform's config
+# drive (pc-meta-data.json) and connects out to the platform's NATS server; no port is opened on the firewall.
+# daemon(8) restarts it 30 seconds after it stops for any reason (e.g. the NATS server out of reach);
+# its output goes to a log that newsyslog rotates (daily, 7 kept, or at 1 MB).
+
+. /etc/rc.subr
+
+name="plusclouds_agent"
+rcvar="${name}_enable"
+desc="PlusClouds agent (Stratum FW Cloud Edition)"
+
+load_rc_config "${name}"
+
+: ${plusclouds_agent_enable:="NO"}
+: ${plusclouds_agent_log:="/var/log/plusclouds/plusclouds-agent.daemon.log"}
+
+# -P: the pidfile holds daemon(8)'s own PID (the supervisor that restarts the agent); its process title starts with
+# "daemon:", which rc.subr matches against the default procname (= command) for status and stop.
+pidfile="/var/run/${name}.pid"
+agent="/usr/local/bin/plusclouds-agent"
+command="/usr/sbin/daemon"
+command_args="-f -R 30 -P ${pidfile} -o ${plusclouds_agent_log} -t plusclouds-agent ${agent}"
+start_precmd="${name}_prestart"
+
+plusclouds_agent_prestart()
+{
+	install -d -m 0700 /var/log/plusclouds /var/lib/plusclouds /var/db/plusclouds-agent
+	# local tests without a config drive: PLUSCLOUDS_AGENT_* overrides (KEY=VALUE lines)
+	if [ -f /etc/plusclouds/environment ]; then
+		set -a
+		. /etc/plusclouds/environment
+		set +a
+	fi
+}
+
+run_rc_command "$1"

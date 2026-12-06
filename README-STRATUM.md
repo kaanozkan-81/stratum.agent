@@ -30,6 +30,27 @@ back without conflicts. Nothing in the agent's existing behaviour changes on pfS
 
 Parameters and examples: `internal/modules/stratum/catalog.go` and the integration document.
 
+## Running on Stratum FW
+
+The Stratum FW Cloud Edition image ships this agent as the package `plusclouds-agent` (same version as the
+firewall, updated from the Cloud Edition's own signed channel). The files in `packaging/freebsd/`:
+
+| File | Installed as | What it does |
+| --- | --- | --- |
+| `rc.d/plusclouds_agent` | `/usr/local/etc/rc.d/plusclouds_agent` | Starts the agent at boot after the firewall has applied the config drive (`REQUIRE: stratum_cloud`); `daemon(8)` restarts it 30 seconds after it stops (for example while the NATS server is out of reach) |
+| `newsyslog.conf.d/plusclouds-agent.conf` | `/usr/local/etc/newsyslog.conf.d/` | Rotates the agent's log daily or at 1 MB, 7 kept, compressed; the agent is told to reopen it (SIGHUP to `daemon(8)`) |
+
+Boot order on a Cloud Edition machine:
+
+1. `stratum_cloud` reads the config drive and applies host name, network ports and password (a few seconds), before
+   the console starts - the setup wizard never runs.
+2. `plusclouds_agent` starts and connects out to NATS; no port is opened on the firewall.
+3. `stratum.*` commands are handed to `/usr/local/stratum/bin/stratum-cloud op` (parameters on stdin).
+
+Template images: `stratum-cloud seal --yes --poweroff` stops the agent and removes its copy of the config drive
+(`/var/lib/plusclouds`, which holds the API key and password), its state and logs, with every other per-machine
+secret, so each machine created from the template starts clean.
+
 ## Build (FreeBSD amd64)
 
 ```sh
