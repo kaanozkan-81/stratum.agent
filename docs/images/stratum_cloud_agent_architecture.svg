@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" width="1200" height="540" role="img" aria-label="PlusClouds Agent (plusclouds-agent) &amp; Stratum FW Cloud Edition v0.43.1 Architecture">
+  <defs>
+    <linearGradient id="bgAg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#040914"/>
+      <stop offset="55%" stop-color="#0b1930"/>
+      <stop offset="100%" stop-color="#060e1c"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="540" rx="18" fill="url(#bgAg)"/>
+  <rect x="12" y="12" width="1176" height="516" rx="14" fill="none" stroke="#1e293b" stroke-width="1.5"/>
+
+  <text x="48" y="50" fill="#38bdf8" font-family="system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="700" letter-spacing="1.6">PLUSCLOUDS-AGENT • STRATUM FIREWALL CLOUD EDITION (FREEBSD 15.1-RELEASE)</text>
+  <text x="48" y="82" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="23" font-weight="700">Zero-Touch Config-Drive Provisioning &amp; 22 JSON Control-Plane Operations</text>
+  <line x1="48" y1="102" x2="1152" y2="102" stroke="#1e293b" stroke-width="1.5"/>
+
+  <!-- Box 1: Cloud Orchestrator & Config Drive -->
+  <rect x="48" y="126" width="336" height="374" rx="14" fill="#0f172a" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1.5"/>
+  <rect x="68" y="146" width="248" height="24" rx="12" fill="#0c2a42"/>
+  <text x="192" y="162" text-anchor="middle" fill="#7dd3fc" font-family="system-ui, sans-serif" font-size="11" font-weight="700">1 • CLOUD PLATFORM &amp; CIDATA</text>
+  <text x="68" y="196" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="18" font-weight="700">PlusClouds / Leo Config Drive</text>
+  <text x="68" y="222" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13">• Reads cidata / pc-meta-data.json at boot</text>
+  <text x="68" y="247" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13">• Matches NICs by MAC: public -> WAN (DHCP),</text>
+  <text x="78" y="266" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13">private -> LAN / OPT (IP, prefix, MTU, DHCP)</text>
+  <text x="68" y="292" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13">• Syncs hostname &amp; admin password while</text>
+  <text x="78" y="311" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13">preserving customer rules, NAT, VPN &amp; DHCP</text>
+  <rect x="68" y="340" width="296" height="138" rx="10" fill="#08101f" stroke="#1e293b"/>
+  <text x="84" y="364" fill="#7dd3fc" font-family="monospace" font-size="12.2" font-weight="700">Zero-Touch Cloud ISO &amp; v0.43.1 Boot</text>
+  <text x="84" y="386" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="12">10s automatic install on empty target disk</text>
+  <text x="84" y="404" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="12">(never overwrites existing Stratum FW disks).</text>
+  <text x="84" y="428" fill="#34d399" font-family="system-ui, sans-serif" font-size="11.8" font-weight="700">v0.43.1: Startup waits only for settings;</text>
+  <text x="84" y="446" fill="#34d399" font-family="system-ui, sans-serif" font-size="11.8" font-weight="700">DHCP &amp; DNS services stay running at once.</text>
+  <text x="84" y="466" fill="#94a3b8" font-family="monospace" font-size="11">First start opens WAN HTTPS panel (not SSH)</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="384" y1="313" x2="420" y2="313" stroke="#38bdf8" stroke-width="2.4"/>
+  <polygon points="420,307 432,313 420,319" fill="#38bdf8"/>
+
+  <!-- Box 2: plusclouds-agent Daemon -->
+  <rect x="432" y="126" width="336" height="374" rx="14" fill="#0f172a" stroke="#10b981" stroke-opacity="0.6" stroke-width="1.5"/>
+  <rect x="452" y="146" width="248" height="24" rx="12" fill="#082c24"/>
+  <text x="576" y="162" text-anchor="middle" fill="#34d399" font-family="system-ui, sans-serif" font-size="11" font-weight="700">2 • PLUSCLOUDS-AGENT DAEMON</text>
+  <text x="452" y="196" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="18" font-weight="700">Self-Healing FreeBSD Service</text>
+  <text x="452" y="222" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13">• Packaged as plusclouds-agent inside</text>
+  <text x="462" y="241" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13">Stratum FW Cloud Edition signed channel</text>
+  <text x="452" y="267" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13">• Starts automatically at system boot</text>
+  <text x="452" y="292" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13">• 30-second automatic watchdog restart</text>
+  <text x="452" y="317" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13">• Daily log rotation enabled out of the box</text>
+  <rect x="452" y="340" width="296" height="138" rx="10" fill="#08101f" stroke="#1e293b"/>
+  <text x="468" y="364" fill="#34d399" font-family="monospace" font-size="12.2" font-weight="700">Strict Secret Hygiene &amp; Safety</text>
+  <text x="468" y="386" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="12">• Invalid JSON requests change nothing</text>
+  <text x="468" y="406" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="12">• Passwords, private keys &amp; VPN secrets</text>
+  <text x="478" y="424" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="12">are never written to agent logs</text>
+  <text x="468" y="448" fill="#fbbf24" font-family="system-ui, sans-serif" font-size="11.8" font-weight="700">Operates without web-panel session login</text>
+  <text x="468" y="466" fill="#94a3b8" font-family="monospace" font-size="11">Standard Edition never installs cloud pkgs</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="768" y1="313" x2="804" y2="313" stroke="#f59e0b" stroke-width="2.4"/>
+  <polygon points="804,307 816,313 804,319" fill="#f59e0b"/>
+
+  <!-- Box 3: 22 stratum.* JSON Operations & Sealing -->
+  <rect x="816" y="126" width="336" height="374" rx="14" fill="#0f172a" stroke="#f59e0b" stroke-opacity="0.6" stroke-width="1.5"/>
+  <rect x="836" y="146" width="256" height="24" rx="12" fill="#2b1d07"/>
+  <text x="964" y="162" text-anchor="middle" fill="#fbbf24" font-family="system-ui, sans-serif" font-size="11" font-weight="700">3 • 22 STRATUM.* JSON OPERATIONS</text>
+  <text x="836" y="196" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="18" font-weight="700">Headless Appliance Control</text>
+  <text x="836" y="222" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13">• Appliance state &amp; config-drive sync</text>
+  <text x="836" y="246" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13">• Firewall rules &amp; NAT port forwards</text>
+  <text x="836" y="270" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13">• DHCP server ranges &amp; static mappings</text>
+  <text x="836" y="294" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13">• OpenVPN users, certs &amp; .ovpn profiles</text>
+  <text x="836" y="318" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="13">• WAN panel access &amp; password rotation</text>
+  <rect x="836" y="340" width="296" height="138" rx="10" fill="#08101f" stroke="#1e293b"/>
+  <text x="852" y="364" fill="#fbbf24" font-family="monospace" font-size="12.2" font-weight="700">Golden Cloud Image Sealing</text>
+  <text x="852" y="388" fill="#7dd3fc" font-family="monospace" font-size="11.5">stratum-cloud seal --yes --poweroff</text>
+  <text x="852" y="410" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="11.8">Purges panel TLS cert, SSH host keys, VPN</text>
+  <text x="852" y="428" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="11.8">CA, cached config drive, logs &amp; extra users</text>
+  <text x="852" y="446" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="11.8">so every cloned VM generates fresh secrets.</text>
+  <text x="852" y="466" fill="#34d399" font-family="monospace" font-size="11">Channel parity with Standard: v0.43.1</text>
+</svg>

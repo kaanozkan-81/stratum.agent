@@ -1,4 +1,35 @@
-# PlusClouds VM Agent
+<!-- STRATUM-AGENT-SHOWCASE-START -->
+<div align="center">
+
+# Stratum Cloud Agent (`plusclouds-agent`)
+
+**Autonomous PlusClouds / Leo Orchestration Agent for Stratum Firewall Cloud Edition (`FreeBSD 15.1-RELEASE`)**
+
+<p align="center">
+  <a href="https://stratumfw.com/plusclouds/"><img src="https://img.shields.io/badge/Powered_by-PlusClouds-0ea5e9?style=for-the-badge" alt="Powered by PlusClouds"></a>
+  <a href="https://stratumfw.com/"><img src="https://img.shields.io/badge/Stratum_FW-Cloud_Edition_v0.43.1-6366f1?style=for-the-badge" alt="Stratum FW Cloud Edition v0.43.1"></a>
+  <a href="https://stratumfw.com/manual/installation/#stratum-fw-cloud-edition"><img src="https://img.shields.io/badge/Operations-22_stratum.*_JSON_Calls-10b981?style=for-the-badge" alt="22 stratum.* JSON Operations"></a>
+  <a href="https://github.com/kaanozkan-81/stratum-panel"><img src="https://img.shields.io/badge/Platform-FreeBSD_15.1_%2B_pf-f59e0b?style=for-the-badge" alt="FreeBSD 15.1 + pf"></a>
+</p>
+
+<br>
+
+<img src="./docs/images/stratum_cloud_agent_architecture.svg" alt="PlusClouds Agent & Stratum FW Cloud Edition Architecture" width="100%">
+
+</div>
+
+## Stratum FW Cloud Edition Integration (`v0.41.1 – v0.43.1`)
+
+Built from this repository as the **`plusclouds-agent`** FreeBSD package inside **Stratum FW Cloud Edition** (`stratum-fw-cloud-<version>-amd64.iso`), this agent bridges [**PlusClouds**](https://stratumfw.com/plusclouds/) (`cloud.plusclouds.com` / Leo orchestration) directly with the Stratum Firewall control plane without requiring interactive web-panel sign-in:
+
+* **Cloud Edition Release Parity (`v0.43.1` — December 12, 2026):** Both the Standard Edition channel and the dedicated signed Cloud Edition channel carry **`v0.43.1`**. In `v0.43.1`, first-boot cloud provisioning waits strictly for platform settings to apply rather than holding or stopping newly started services — keeping DHCP, DNS, NTP, and log collectors running immediately on first boot.
+* **Boot-Time Config-Drive Provisioning (`cidata` / `pc-meta-data.json`):** Matches virtual NICs by MAC address (`WAN` via DHCP on the public network; `LAN` / `OPT` with platform IP, prefix, MTU, and automatic DHCP server on private networks) and synchronizes the host name and `admin` password. Only platform-changed attributes are updated; customer firewall rules, NAT, VPNs, and DHCP customizations are never overwritten.
+* **22 Structured `stratum.*` JSON Operations:** JSON in and JSON out across appliance state, config-drive sync, firewall rules, port forwards, DHCP ranges and static mappings, OpenVPN users (with certificates and `.ovpn` profiles), WAN web-panel access, and password management. Invalid requests alter nothing, and passwords or private keys are **never** written to logs.
+* **Self-Healing Daemon & Template Sealing:** Starts automatically at boot, restarts itself after **30 seconds** if interrupted, rotates logs daily, and pairs with `stratum-cloud seal --yes --poweroff` to strip per-machine secrets before saving golden cloud templates.
+* **Documentation & Ecosystem:** [Installation & Cloud Edition Manual](https://stratumfw.com/manual/installation/#stratum-fw-cloud-edition) · [Türkçe Kurulum Kılavuzu](https://stratumfw.com/tr/manual/installation/#stratum-fw-cloud-edition-bulut-sürümü) · [PlusClouds Infrastructure](https://stratumfw.com/plusclouds/) · [Stratum FW Main Repo (`stratum-panel`)](https://github.com/kaanozkan-81/stratum-panel)
+<!-- STRATUM-AGENT-SHOWCASE-END -->
+
+## Technical Reference — PlusClouds VM Agent
 
 > **The foundation that thinks.**
 
