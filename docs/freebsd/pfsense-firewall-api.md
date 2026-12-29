@@ -9,7 +9,7 @@ It's written for whoever is implementing a **caller** — e.g. a backend
 `GatewayDriverInterface` implementation that talks to this agent over NATS
 instead of SSH/REST directly to the box. If you just want the one-line
 summary of each operation, see the README's
-["Supported operations"](../README.md#supported-operations) table; this
+["Supported operations"](../../README.md#supported-operations) table; this
 document goes deeper on request/response shapes, field semantics, and error
 handling.
 

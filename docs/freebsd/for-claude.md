@@ -12,7 +12,7 @@ know at boot — identity, NATS credentials, allowed operations — comes from a
 config-drive ISO the platform attaches at provisioning time; there is no
 config file to hand-edit.
 
-**Start with the root [README.md](../README.md)** — it's the accurate,
+**Start with the root [README.md](../../README.md)** — it's the accurate,
 up-to-date reference for the protocol, operations table, install flow, and
 config schema. The files under `docs/` (`architecture.md`, `api.md`,
 `overview.md`, `protocol.md`, `cli.md`, `integration.md`, `orchestration.md`)
