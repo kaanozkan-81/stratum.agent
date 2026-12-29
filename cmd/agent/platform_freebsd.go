@@ -7,6 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/plusclouds/ubuntu-agent/internal/modules/cron"
 	"github.com/plusclouds/ubuntu-agent/internal/modules/services"
 )
 
@@ -14,4 +15,9 @@ import (
 // Real rc.d/service(8) integration is not yet implemented.
 func newServiceManager(_ context.Context, logger *zap.Logger) (services.Manager, func()) {
 	return services.New(logger), func() {}
+}
+
+// newCronLister returns the FreeBSD stub cron lister.
+func newCronLister(_ context.Context, _ *zap.Logger) (cron.Lister, func()) {
+	return cron.New(), func() {}
 }

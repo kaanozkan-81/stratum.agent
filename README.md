@@ -29,6 +29,22 @@ Built from this repository as the **`plusclouds-agent`** FreeBSD package inside 
 * **Documentation & Ecosystem:** [Installation & Cloud Edition Manual](https://stratumfw.com/manual/installation/#stratum-fw-cloud-edition) · [Türkçe Kurulum Kılavuzu](https://stratumfw.com/tr/manual/installation/#stratum-fw-cloud-edition-bulut-sürümü) · [PlusClouds Infrastructure](https://stratumfw.com/plusclouds/) · [Stratum FW Main Repo (`stratum-panel`)](https://github.com/kaanozkan-81/stratum-panel)
 <!-- STRATUM-AGENT-SHOWCASE-END -->
 
+## Stratum FW Cloud Edition on Debian 13
+
+One command, as root, on an empty Debian 13 server. It installs the latest firewall and its cloud agent from this repository's [latest release](https://github.com/kaanozkan-81/stratum.agent/releases/latest); run again, it updates both and keeps the settings.
+
+```sh
+wget -qO- https://github.com/kaanozkan-81/stratum.agent/releases/latest/download/install.sh | sh
+```
+
+- **Sign-in:** `https://<WAN address>` with the user name and password the platform gave the machine.
+- **Agent:** runs in the platform's own `plusclouds-agent` service, through a systemd drop-in (`/etc/systemd/system/plusclouds-agent.service.d/50-stratum.conf`), so it stays when the platform writes its own files again at a start. Delete that file to go back.
+- **Firewall operations:** the platform allows them with `"stratum.*"` in the config drive's `agent.agent.allowed_operations`. The agent announces the installed firewall's own list.
+- **Network ports** are set by the firewall; the agent never writes them on a Stratum FW (`network.configure` is refused).
+- **Checks:** every file is compared with the release's `SHA256SUMS` before anything is changed; an agent that does not stay up is taken back.
+
+A release is made by pushing a tag `v<version>` (`cloud/VERSION`): [`release.yml`](.github/workflows/release.yml) tests, builds and publishes it.
+
 ## Technical Reference — PlusClouds VM Agent
 
 > **The foundation that thinks.**

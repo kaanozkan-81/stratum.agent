@@ -36,3 +36,4 @@ bin/
 
 # Knowledge graph
 graphify-out/
+/dist/

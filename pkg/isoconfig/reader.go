@@ -30,7 +30,7 @@ type VirtualMachineMetadata struct {
 	ComputePool         ComputePool          `json:"compute_pool"`
 	CloudNode           CloudNode            `json:"cloud_node"`
 	SSHKeys             []string             `json:"ssh_keys"`
-	EnvVars             []json.RawMessage    `json:"env_vars"`
+	EnvVars             []EnvVar             `json:"env_vars"`
 	Tokens              []json.RawMessage    `json:"tokens"`
 	// Agent carries the full agent runtime configuration (nats, agent,
 	// iso, log, autoheal sections) written by the platform. It replaces
@@ -74,6 +74,10 @@ type Network struct {
 	DHCPServer     string   `json:"dhcp_server"`
 	DNSNameservers []string `json:"dns_nameservers"`
 	MTU            int      `json:"mtu"`
+	// Managed is the platform's explicit "hands off" switch. Absent (nil)
+	// means managed; false means the agent must leave the NIC as it is,
+	// even when ip_list is not empty.
+	Managed *bool `json:"managed,omitempty"`
 }
 
 // IPEntry is an IP address assignment on a NIC.
@@ -81,6 +85,12 @@ type IPEntry struct {
 	ID         int    `json:"id"`
 	IPAddr     string `json:"ip_addr"`
 	IsReserved bool   `json:"is_reserved"`
+}
+
+// EnvVar is a system-wide environment variable to provision on the VM.
+type EnvVar struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
 }
 
 // ServiceRole describes a service role assigned to the VM by the orchestrator.
@@ -251,6 +261,33 @@ func (m *ISOMetadata) NetworkCards() []VirtualNetworkCard {
 // Tags returns an empty map. Tags are not present in the current metadata
 // schema and will be populated by the orchestrator in future versions.
 func (m *ISOMetadata) Tags() map[string]string { return nil }
+
+// SSHKeys returns the public keys provisioned for this VM's default user
+// (see Username), or nil if none were supplied.
+func (m *ISOMetadata) SSHKeys() []string {
+	if m == nil || m.raw == nil {
+		return nil
+	}
+	return m.raw.SSHKeys
+}
+
+// VirtualNetworkCards returns the VM's network interfaces, or nil if none
+// were supplied.
+func (m *ISOMetadata) VirtualNetworkCards() []VirtualNetworkCard {
+	if m == nil || m.raw == nil {
+		return nil
+	}
+	return m.raw.VirtualNetworkCards
+}
+
+// EnvVars returns the system-wide environment variables to provision on the
+// VM, or nil if none were supplied.
+func (m *ISOMetadata) EnvVars() []EnvVar {
+	if m == nil || m.raw == nil {
+		return nil
+	}
+	return m.raw.EnvVars
+}
 
 // ---------------------------------------------------------------------------
 // Reader

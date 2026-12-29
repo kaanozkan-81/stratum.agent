@@ -123,7 +123,7 @@ func (p *Publisher) sendHeartbeat(ctx context.Context) {
 	}
 
 	env, err := protocol.New(p.agentUUID, protocol.TypeHeartbeat, protocol.HeartbeatPayload{
-		Version: "0.2.0",
+		Version: config.AgentVersion,
 		UptimeS: info.Uptime,
 	})
 	if err != nil {
@@ -270,15 +270,80 @@ var operationCatalog = map[string]protocol.OperationSchema{
 			{Name: "args", Type: "array", Required: false, Description: "List of arguments to pass to the binary."},
 		},
 	},
+	"cron.list": {
+		Operation:   "cron.list",
+		Description: "List scheduled cron jobs / systemd timers on the machine.",
+	},
+	"identity.set_password": {
+		Operation:   "identity.set_password",
+		Description: "Set the login password for a local OS user account.",
+		Params: []protocol.OperationParam{
+			{Name: "username", Type: "string", Required: true, Description: "OS username whose password will be changed."},
+			{Name: "password", Type: "string", Required: true, Description: "New plaintext password."},
+		},
+	},
+	"network.configure": {
+		Operation:   "network.configure",
+		Description: "Statically apply IP/netmask/gateway/DNS/MTU configuration to a network interface, matched by MAC address.",
+		Params: []protocol.OperationParam{
+			{Name: "network", Type: "object", Required: true, Description: "Network interface configuration (mac_addr, network, ip_list), matching the config-drive metadata's virtual_network_cards entry shape."},
+		},
+	},
+	"sshkeys.add": {
+		Operation:   "sshkeys.add",
+		Description: "Add SSH public keys to a user's authorized_keys file. Additive only — never removes existing keys.",
+		Params: []protocol.OperationParam{
+			{Name: "username", Type: "string", Required: true, Description: "OS username to provision keys for."},
+			{Name: "keys", Type: "array", Required: true, Description: "SSH public keys to add."},
+		},
+	},
+	"sshkeys.remove": {
+		Operation:   "sshkeys.remove",
+		Description: "Remove SSH public keys from a user's authorized_keys file, matched by key identity.",
+		Params: []protocol.OperationParam{
+			{Name: "username", Type: "string", Required: true, Description: "OS username to remove keys from."},
+			{Name: "keys", Type: "array", Required: true, Description: "SSH public keys to remove."},
+		},
+	},
+	"sshkeys.list": {
+		Operation:   "sshkeys.list",
+		Description: "List the SSH public keys currently in a user's authorized_keys file.",
+		Params: []protocol.OperationParam{
+			{Name: "username", Type: "string", Required: true, Description: "OS username to list keys for."},
+		},
+	},
+	"env.set": {
+		Operation:   "env.set",
+		Description: "Set a system-wide persistent environment variable.",
+		Params: []protocol.OperationParam{
+			{Name: "env_key", Type: "string", Required: true, Description: "Environment variable name."},
+			{Name: "env_value", Type: "string", Required: true, Description: "Environment variable value."},
+		},
+	},
+	"env.unset": {
+		Operation:   "env.unset",
+		Description: "Remove a system-wide persistent environment variable.",
+		Params: []protocol.OperationParam{
+			{Name: "env_key", Type: "string", Required: true, Description: "Environment variable name to remove."},
+		},
+	},
+	"env.list": {
+		Operation:   "env.list",
+		Description: "List all system-wide persistent environment variables.",
+	},
 }
 
 func intPtr(v int) *int { return &v }
 
-// The stratum.* operations (Stratum FW Cloud Edition) are described by their module.
-func init() {
-	for op, schema := range stratum.Catalog {
-		operationCatalog[op] = schema
+// schemaOf describes one operation. The stratum.* operations (Stratum FW) are
+// described by their module.
+func schemaOf(op string) (protocol.OperationSchema, bool) {
+	if stratum.Handles(op) {
+		sc, ok := stratum.Schemas()[op]
+		return sc, ok
 	}
+	sc, ok := operationCatalog[op]
+	return sc, ok
 }
 
 // expandOps turns "stratum.*" in allowed_operations into every stratum operation.
@@ -286,8 +351,10 @@ func expandOps(ops []string) []string {
 	out := make([]string, 0, len(ops))
 	for _, op := range ops {
 		if op == stratum.Prefix+"*" {
-			for name := range stratum.Catalog {
-				out = append(out, name)
+			if stratum.Present() {
+				for name := range stratum.Schemas() {
+					out = append(out, name)
+				}
 			}
 			continue
 		}
@@ -316,11 +383,9 @@ func (p *Publisher) sendCapabilities(_ context.Context) *protocol.CapabilitiesPa
 	if len(source) == 0 {
 		p.logger.Warn("capabilities: allowed_operations is empty — publishing full catalog as fallback")
 		for op := range operationCatalog {
-			if stratum.Handles(op) && !stratum.Present() {
-				continue
-			}
 			source = append(source, op)
 		}
+		source = append(source, expandOps([]string{stratum.Prefix + "*"})...)
 	}
 
 	schemas := make([]protocol.OperationSchema, 0, len(source))
@@ -330,7 +395,7 @@ func (p *Publisher) sendCapabilities(_ context.Context) *protocol.CapabilitiesPa
 		if op == "exec" {
 			execAllowed = true
 		}
-		if schema, ok := operationCatalog[op]; ok {
+		if schema, ok := schemaOf(op); ok {
 			schemas = append(schemas, schema)
 		}
 	}

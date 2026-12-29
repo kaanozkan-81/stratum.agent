@@ -84,3 +84,32 @@ var Catalog = map[string]protocol.OperationSchema{
 		Description: "The password the firewall made at its first start when the config drive gave none (secret).",
 		Params:      []protocol.OperationParam{b("consume", "Remove it from the firewall after reading.")}},
 }
+
+// offered is the installed firewall's own list; nil until it was read.
+var offered []string
+
+// SetOffered takes the operations the installed firewall version offers. Call
+// it once, before the agent starts publishing.
+func SetOffered(ops []string) { offered = append([]string{}, ops...) }
+
+// Schemas describes the operations to announce: the firewall's own list when it
+// is known (an operation newer than this agent is described by its name only),
+// else Catalog.
+func Schemas() map[string]protocol.OperationSchema {
+	if offered == nil {
+		return Catalog
+	}
+	out := make(map[string]protocol.OperationSchema, len(offered))
+	for _, op := range offered {
+		if !Handles(op) {
+			continue
+		}
+		if sc, ok := Catalog[op]; ok {
+			out[op] = sc
+			continue
+		}
+		out[op] = protocol.OperationSchema{Operation: op,
+			Description: "Stratum FW operation; its parameters are checked by the firewall."}
+	}
+	return out
+}

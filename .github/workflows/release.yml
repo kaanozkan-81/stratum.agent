@@ -1,0 +1,23 @@
+# A tag like v0.56.2 becomes a release: the agent is tested and built here, the firewall package comes from cloud/.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: The tag is the firewall's version
+        run: test "$GITHUB_REF_NAME" = "v$(cat cloud/VERSION)" && grep -q "^STRATUM_VERSION=\"$(cat cloud/VERSION)\"$" cloud/stratum-cloud-install.sh
+      - run: go vet ./... && go test ./...
+      - run: sh cloud/build-release.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --latest --title "Stratum FW Cloud Edition ${GITHUB_REF_NAME#v}" --notes-file cloud/NOTES.md dist/release/*

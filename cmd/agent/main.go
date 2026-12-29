@@ -22,8 +22,14 @@ import (
 	"github.com/plusclouds/ubuntu-agent/internal/config"
 	"github.com/plusclouds/ubuntu-agent/internal/dispatcher"
 	"github.com/plusclouds/ubuntu-agent/internal/executor"
+	"github.com/plusclouds/ubuntu-agent/internal/modules/autoheal"
 	"github.com/plusclouds/ubuntu-agent/internal/modules/diskresize"
+	"github.com/plusclouds/ubuntu-agent/internal/modules/envvars"
+	"github.com/plusclouds/ubuntu-agent/internal/modules/hostname"
+	"github.com/plusclouds/ubuntu-agent/internal/modules/identity"
+	"github.com/plusclouds/ubuntu-agent/internal/modules/netconfig"
 	"github.com/plusclouds/ubuntu-agent/internal/modules/pfsense"
+	"github.com/plusclouds/ubuntu-agent/internal/modules/sshkeys"
 	"github.com/plusclouds/ubuntu-agent/internal/modules/stratum"
 	"github.com/plusclouds/ubuntu-agent/internal/modules/system"
 	natsclient "github.com/plusclouds/ubuntu-agent/internal/nats"
@@ -33,11 +39,23 @@ import (
 )
 
 func main() {
+	// On Windows, when launched by the Service Control Manager rather than
+	// interactively, run() must be driven by svc.Run instead of a plain CLI
+	// invocation — see service_windows.go. maybeRunAsService is a no-op
+	// stub on other platforms (service_linux.go).
+	if handled, err := maybeRunAsService(); handled {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	root := &cobra.Command{
 		Use:     "plusclouds-agent",
 		Short:   "PlusClouds VM Agent",
 		Version: config.AgentVersion,
-		RunE:    run,
+		RunE:    runCLI,
 	}
 
 	if err := root.Execute(); err != nil {
@@ -46,7 +64,19 @@ func main() {
 	}
 }
 
-func run(_ *cobra.Command, _ []string) error {
+// runCLI runs the agent in the foreground, shutting down cleanly on
+// SIGINT/SIGTERM — the path used when running interactively or under
+// systemd (which sends SIGTERM to stop the unit).
+func runCLI(_ *cobra.Command, _ []string) error {
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+	return run(ctx, cancel)
+}
+
+// run drives the agent's full startup sequence and blocks until ctx is
+// cancelled — by an OS signal (runCLI) or by the Windows service control
+// handler responding to a Stop/Shutdown request (service_windows.go).
+func run(ctx context.Context, cancel context.CancelFunc) error {
 	// ------------------------------------------------------------------ //
 	// 1. Bootstrap: built-in defaults only, just enough to locate the
 	//    config-drive (or its local cache).
@@ -59,9 +89,6 @@ func run(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		return fmt.Errorf("building bootstrap logger: %w", err)
 	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 
 	bootExec := executor.New(bootLogger)
 
@@ -104,10 +131,11 @@ func run(_ *cobra.Command, _ []string) error {
 
 	// ------------------------------------------------------------------ //
 	// 4. Resolve identity. The top-level config-drive identity fields
-	//    (virtual_machine_id, agent_api_key) take precedence over whatever
-	//    the merged agent.nats settings say, but only when actually present —
-	//    the platform may carry the key solely at agent.nats.api_key, and an
-	//    empty top-level agent_api_key must not clobber that value.
+	//    (virtual_machine_id, agent_api_key) take precedence over the
+	//    merged agent.nats settings, but independently per field — a
+	//    platform that sets virtual_machine_id at the top level but only
+	//    puts api_key under agent.nats.api_key must not have that value
+	//    clobbered by an empty top-level agent_api_key.
 	// ------------------------------------------------------------------ //
 	agentUUID := cfg.NATS.AgentUUID
 	agentAPIKey := cfg.NATS.APIKey
@@ -129,17 +157,135 @@ func run(_ *cobra.Command, _ []string) error {
 	logger.Info("agent identity resolved", zap.String("agent_uuid", agentUUID))
 
 	// ------------------------------------------------------------------ //
-	// 5. Initialise platform-specific service manager
+	// 5. Construct the config-drive-driven modules once, so the same
+	//    instances back both the boot-time apply below and the live
+	//    dispatcher operations wired up later.
+	// ------------------------------------------------------------------ //
+	sshProvisioner := sshkeys.New()
+	identitySetter := identity.New(exec)
+	netCfg := netconfig.New(exec, logger)
+	envMgr := envvars.New(logger)
+	resizer := diskresize.New(exec, logger)
+	// Renaming starts PowerShell, which at boot can take longer than the
+	// executor's default 30 seconds.
+	hostnameSetter := hostname.New(
+		executor.NewWithTimeout(logger, 2*time.Minute),
+		filepath.Join(filepath.Dir(cfg.ISO.CachePath), "hostname-applied"),
+	)
+
+	// ------------------------------------------------------------------ //
+	// 6. Apply config-drive desired state at boot: hostname, password,
+	//    network, disk resize, SSH keys, env vars. Every step here is best-effort
+	//    and non-fatal (log a warning and continue) — a bad NIC config or
+	//    unresolvable user must never block the agent from starting and
+	//    reaching NATS, which is the actual recovery path if boot-time
+	//    apply fails.
+	//
+	//    Note: unlike SSH keys (purely additive), password and network
+	//    config are declarative — they re-assert the config-drive's value
+	//    on every boot. If the platform pushes a live identity.set_password
+	//    or network.configure command over NATS, a later reboot will
+	//    re-apply whatever is cached in the config-drive metadata unless
+	//    the platform also keeps pc-meta-data.json in sync with any live
+	//    change it issues.
+	// ------------------------------------------------------------------ //
+	// Hostname (Windows only; a no-op elsewhere). Unlike the password it is
+	// not re-asserted on every boot: see internal/modules/hostname for when
+	// a rename happens. The machine is never restarted here, so a rename
+	// takes effect at its next restart.
+	if result, err := hostnameSetter.Apply(ctx, iso.Hostname()); err != nil {
+		logger.Warn("could not apply hostname from config-drive metadata",
+			zap.String("hostname", iso.Hostname()),
+			zap.Error(err),
+		)
+	} else if result.Changed {
+		logger.Info("applied hostname from config-drive metadata",
+			zap.String("hostname", result.Hostname),
+			zap.String("previous", result.Previous),
+			zap.Bool("reboot_required", result.RebootRequired),
+		)
+	}
+
+	if username, password := iso.Username(), iso.Password(); username != "" && password != "" {
+		if _, err := identitySetter.SetPassword(ctx, username, password); err != nil {
+			logger.Warn("could not set password from config-drive metadata",
+				zap.String("username", username),
+				zap.Error(err),
+			)
+		} else {
+			logger.Info("set password from config-drive metadata", zap.String("username", username))
+		}
+	}
+
+	// A Stratum FW sets its own ports, on Linux (Cloud Edition on Debian) and
+	// on FreeBSD: a static address written here would take its LAN down.
+	onStratum := stratum.Present()
+	nics := iso.VirtualNetworkCards()
+	if onStratum {
+		nics = nil
+	}
+	for _, nic := range nics {
+		if _, err := netCfg.Configure(ctx, nic); err != nil {
+			logger.Warn("could not apply network configuration from config-drive metadata",
+				zap.String("mac_addr", nic.MACAddr),
+				zap.Error(err),
+			)
+		} else {
+			logger.Info("applied network configuration from config-drive metadata",
+				zap.String("mac_addr", nic.MACAddr),
+			)
+		}
+	}
+
+	if result, err := resizer.Resize(ctx, diskresize.DefaultTarget()); err != nil {
+		logger.Warn("could not resize disk at boot", zap.Error(err))
+	} else {
+		logger.Info("resized disk at boot",
+			zap.String("target", result.Target),
+			zap.Int64("grown_bytes", result.GrownBytes),
+		)
+	}
+
+	if username, keys := iso.Username(), iso.SSHKeys(); username != "" && len(keys) > 0 {
+		result, err := sshProvisioner.Provision(username, keys)
+		if err != nil {
+			logger.Warn("could not provision SSH keys from config-drive metadata",
+				zap.String("username", username),
+				zap.Error(err),
+			)
+		} else if len(result.AddedKeys) > 0 {
+			logger.Info("provisioned SSH keys from config-drive metadata",
+				zap.String("username", username),
+				zap.String("path", result.Path),
+				zap.Int("added", len(result.AddedKeys)),
+				zap.Int("total", result.TotalKeys),
+			)
+		}
+	}
+
+	for _, ev := range iso.EnvVars() {
+		if _, err := envMgr.Set(ctx, ev.Key, ev.Value); err != nil {
+			logger.Warn("could not set environment variable from config-drive metadata",
+				zap.String("key", ev.Key),
+				zap.Error(err),
+			)
+		}
+	}
+
+	// ------------------------------------------------------------------ //
+	// 7. Initialise platform-specific service manager
 	// ------------------------------------------------------------------ //
 	svcMgr, svcCleanup := newServiceManager(ctx, logger)
 	defer svcCleanup()
 
+	cronLister, cronCleanup := newCronLister(ctx, logger)
+	defer cronCleanup()
+
 	// ------------------------------------------------------------------ //
-	// 6. Initialise remaining modules
+	// 8. Initialise remaining modules
 	// ------------------------------------------------------------------ //
 	sysMod := system.New(iso)
 	pfsMod := pfsense.New(exec, logger)
-	resizer := diskresize.New(exec, logger)
 	logger.Info("modules initialised",
 		zap.Int("allowed_operations", len(cfg.Agent.AllowedOperations)),
 		zap.Int("allowed_commands", len(cfg.Agent.AllowedCommands)),
@@ -147,15 +293,16 @@ func run(_ *cobra.Command, _ []string) error {
 		zap.Duration("heartbeat_interval", cfg.Agent.HeartbeatInterval),
 	)
 
+	if cfg.Autoheal.Enabled {
+		autoheal.New(svcMgr, cfg.Autoheal.Services, cfg.Autoheal.RestartDelay, logger).Start(ctx)
+	}
+
 	// ------------------------------------------------------------------ //
-	// 6b. One-shot boot provisioning from ISO metadata (pfSense only).
-	// Applies static network config and the provisioned password at most
-	// once; failures are logged and retried on the next boot, never fatal.
+	// 8b. pfSense only: static network config and the provisioned password.
+	// Stratum FW provisions itself from the same config drive at every start
+	// (ports, host name, password): neither the pfSense scripts nor the
+	// network step above may run there.
 	// ------------------------------------------------------------------ //
-	// On Stratum FW the firewall provisions itself from the same config drive
-	// at every start (rc.d/stratum_cloud: ports, host name, password) - the
-	// pfSense PHP scripts must not run there.
-	onStratum := runtime.GOOS == "freebsd" && stratum.Present()
 	if onStratum {
 		logger.Info("Stratum FW detected: boot provisioning is done by the firewall; stratum.* operations enabled")
 	} else if runtime.GOOS == "freebsd" {
@@ -163,7 +310,7 @@ func run(_ *cobra.Command, _ []string) error {
 	}
 
 	// ------------------------------------------------------------------ //
-	// 7. Connect to NATS
+	// 9. Connect to NATS
 	// ------------------------------------------------------------------ //
 	nc, err := natsclient.Connect(cfg.NATS, agentUUID, agentAPIKey, logger)
 	if err != nil {
@@ -172,23 +319,38 @@ func run(_ *cobra.Command, _ []string) error {
 	defer nc.Drain()
 
 	// ------------------------------------------------------------------ //
-	// 8. Create publisher and dispatcher
+	// 10. Create publisher and dispatcher
 	// ------------------------------------------------------------------ //
+	var strat *stratum.Module
+	if onStratum {
+		strat = stratum.New(logger)
+		// The installed firewall says what it can do: newer operations than
+		// this agent's own list are offered too, missing ones are not.
+		if ops, err := strat.Operations(ctx); err != nil {
+			logger.Warn("could not read the firewall's operation list, using the built-in one", zap.Error(err))
+		} else {
+			stratum.SetOffered(ops)
+			logger.Info("firewall operations", zap.Int("count", len(ops)))
+		}
+	}
+
 	pub := publisher.New(nc, sysMod, agentUUID, cfg.Agent, logger)
 
 	disp := dispatcher.New(
-		sysMod, svcMgr, pfsMod, exec, resizer, pub,
+		sysMod, svcMgr, pfsMod, exec, resizer, cronLister,
+		identitySetter, netCfg, sshProvisioner, envMgr,
+		pub,
 		agentUUID,
 		cfg.Agent.AllowedOperations,
 		cfg.Agent.AllowedCommands,
 		logger,
 	)
-	if onStratum {
-		disp.SetStratum(stratum.New(logger))
+	if strat != nil {
+		disp.SetStratum(strat)
 	}
 
 	// ------------------------------------------------------------------ //
-	// 9. Subscribe to cmd subject
+	// 11. Subscribe to cmd subject
 	// ------------------------------------------------------------------ //
 	if err := nc.Subscribe(func(env protocol.Envelope) {
 		result := disp.Dispatch(ctx, env)
@@ -216,7 +378,7 @@ func run(_ *cobra.Command, _ []string) error {
 	}
 
 	// ------------------------------------------------------------------ //
-	// 10. Start heartbeat and telemetry publisher
+	// 12. Start heartbeat and telemetry publisher
 	// ------------------------------------------------------------------ //
 	pub.Start(ctx)
 
@@ -227,12 +389,12 @@ func run(_ *cobra.Command, _ []string) error {
 	)
 
 	// ------------------------------------------------------------------ //
-	// 11. Wait for OS signal
+	// 13. Wait for shutdown — ctx is cancelled either by an OS signal
+	//    (runCLI) or by the Windows service control handler responding to
+	//    a Stop/Shutdown request (service_windows.go).
 	// ------------------------------------------------------------------ //
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	sig := <-sigCh
-	logger.Info("received shutdown signal", zap.String("signal", sig.String()))
+	<-ctx.Done()
+	logger.Info("received shutdown signal")
 
 	logger.Info("initiating graceful shutdown")
 	cancel()

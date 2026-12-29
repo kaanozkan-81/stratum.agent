@@ -112,3 +112,18 @@ func TestCatalogCoversSensitive(t *testing.T) {
 		}
 	}
 }
+
+func TestSchemasFollowTheInstalledFirewall(t *testing.T) {
+	defer func() { offered = nil }()
+	if len(Schemas()) != len(Catalog) {
+		t.Error("before the list is read the built-in catalog is offered")
+	}
+	SetOffered([]string{"stratum.rule.list", "stratum.alias.create", "exec"})
+	got := Schemas()
+	if len(got) != 2 || got["stratum.rule.list"].Description != Catalog["stratum.rule.list"].Description {
+		t.Errorf("schemas = %v", got)
+	}
+	if got["stratum.alias.create"].Operation != "stratum.alias.create" {
+		t.Error("an operation newer than the agent is missing")
+	}
+}

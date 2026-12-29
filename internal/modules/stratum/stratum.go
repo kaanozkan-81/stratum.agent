@@ -1,6 +1,7 @@
 // Package stratum runs Stratum FW Cloud Edition operations (stratum.*).
 //
-// Stratum FW is a FreeBSD firewall with its own configuration system; the agent
+// Stratum FW is a firewall with its own configuration system (Cloud Edition on
+// Debian, UTM on FreeBSD); the agent
 // does not edit its configuration itself. Every stratum.* operation is handed to
 // the firewall's own command line tool:
 //
@@ -18,7 +19,7 @@
 //
 // On Stratum the firewall also provisions itself from the config drive at
 // every start (network ports, host name, password), so the agent's pfSense
-// boot provisioning must not run there: see Present.
+// network and pfSense boot provisioning must not run there: see Present.
 package stratum
 
 import (

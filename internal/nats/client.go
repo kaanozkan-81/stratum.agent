@@ -100,7 +100,7 @@ func (c *Client) Subscribe(handler func(env protocol.Envelope)) error {
 		c.logger.Debug("raw message received",
 			zap.String("subject", msg.Subject),
 			zap.Int("bytes", len(msg.Data)),
-			zap.ByteString("data", msg.Data),
+			// Never the content: a command can carry a password.
 		)
 
 		var env protocol.Envelope
